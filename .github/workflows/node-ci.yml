@@ -1,0 +1,13 @@
+name: node-ci
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --version && npm --version   # expects Node 22 LTS
+      - run: npm ci
+      - run: npm test
+      - name: Read version from package.json
+        run: echo "VERSION=$(jq -r .version package.json)" >> "$GITHUB_ENV"
+      - run: tar -czf dist-$VERSION.tgz dist/

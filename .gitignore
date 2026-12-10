@@ -1,0 +1,11 @@
+# Build output and local environments
+dist/
+dist-*.tgz
+node_modules/
+.venv/
+__pycache__/
+prev/
+# Never commit secrets or runner registration tokens
+*.token
+.env
+.pytest_cache/

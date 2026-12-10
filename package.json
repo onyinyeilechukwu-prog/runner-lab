@@ -1,0 +1,10 @@
+{
+  "name": "runner-lab-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tiny Node app used only to test the self-hosted runner",
+  "scripts": {
+    "pretest": "node build.js",
+    "test": "node --test"
+  }
+}
