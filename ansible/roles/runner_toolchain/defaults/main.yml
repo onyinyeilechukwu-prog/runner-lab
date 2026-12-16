@@ -1,0 +1,48 @@
+---
+# Pinned apt packages, taken from docs/TOOLS.md.
+# Format: name=epoch:upstream-*  (the * accepts any Ubuntu security revision)
+runner_toolchain_apt_packages:
+  - git=1:2.43.0-*
+  - curl=8.5.0-*
+  - jq=1.7.1-*
+  - tar=1.35+dfsg-*
+  - gzip=1.12-*
+  - zip=3.0-*
+  - unzip=6.0-*
+  - make=4.3-*
+  - python3.12=3.12.3-*
+  - python3.12-venv=3.12.3-*
+  - python3-pip-whl=24.0+dfsg-*
+  - libicu74=74.2-*
+  - xz-utils=5.6.1+really5.4.5-*
+  - zstd=1.5.5+dfsg2-*
+  - build-essential=12.10ubuntu1*
+  - git-lfs=3.4.1-*
+  - openssh-client=1:9.6p1-*
+  - gnupg=2.4.4-*
+  - shellcheck=0.9.0-*
+  - uidmap=1:4.13+dfsg1-*
+  - dbus-user-session=1.14.10-*
+
+# Not pinned on purpose: the list of trusted certificate authorities.
+# Ubuntu ships new upstream versions to remove unsafe authorities, so we
+# always take the current one.
+runner_toolchain_apt_always_latest:
+  - ca-certificates
+
+# Tools downloaded from their official sites, taken from docs/TOOLS.md.
+# Each file is checked against the SHA-256 fingerprint below before it is used.
+runner_toolchain_download_dir: /var/cache/runner-toolchain
+# Networks can be slow or drop a connection, so each download waits up to
+# 60 seconds for the server and is retried up to 5 times, 10 seconds apart.
+runner_toolchain_download_timeout: 60
+runner_toolchain_download_retries: 5
+
+runner_toolchain_node_version: "22.24.0"
+runner_toolchain_node_sha256: d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
+
+runner_toolchain_vault_version: "2.2.2"
+runner_toolchain_vault_sha256: 5700edf139113609962fe371af7d2a53de8ecb720d545dc39b43de204515d3c4
+
+runner_toolchain_gh_version: "2.106.1"
+runner_toolchain_gh_sha256: 1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d

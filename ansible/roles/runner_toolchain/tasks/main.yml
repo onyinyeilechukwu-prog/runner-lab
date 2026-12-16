@@ -1,0 +1,6 @@
+---
+- name: Install apt packages
+  ansible.builtin.import_tasks: apt.yml
+
+- name: Install Node.js, Vault and gh
+  ansible.builtin.import_tasks: binaries.yml
