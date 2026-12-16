@@ -1,0 +1,6 @@
+---
+- name: Build a standard GitHub Actions runner
+  hosts: runners
+  become: true
+  roles:
+    - runner_toolchain

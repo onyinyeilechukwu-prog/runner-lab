@@ -1,0 +1,14 @@
+---
+- name: Install the pinned apt packages
+  ansible.builtin.apt:
+    name: "{{ runner_toolchain_apt_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# ca-certificates is not pinned on purpose (see docs/TOOLS.md), so the linter's
+# "do not use latest" rule is switched off for this one task only.
+- name: Keep the trusted certificate list up to date  # noqa: package-latest
+  ansible.builtin.apt:
+    name: "{{ runner_toolchain_apt_always_latest }}"
+    state: latest
