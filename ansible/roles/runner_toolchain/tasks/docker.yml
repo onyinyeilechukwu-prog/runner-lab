@@ -1,0 +1,108 @@
+---
+# The ghrunner user (no sudo, no docker group) and rootless Docker for it.
+
+# ---------- the runner user ----------
+- name: Create the ghrunner user (no sudo, no extra groups)
+  ansible.builtin.user:
+    name: "{{ runner_toolchain_runner_user }}"
+    shell: /bin/bash
+    create_home: true
+    groups: ""
+    append: false
+  tags: [user, docker, runner]
+
+- name: Read the ghrunner user's ID
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ runner_toolchain_runner_user }}"
+  tags: [user, docker, runner]
+
+- name: Remember the ghrunner user's ID
+  ansible.builtin.set_fact:
+    runner_toolchain_runner_uid: "{{ ansible_facts['getent_passwd'][runner_toolchain_runner_user][1] }}"
+  tags: [user, docker, runner]
+
+# ---------- rootless Docker ----------
+- name: Create the folder for apt signing keys
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [docker]
+
+- name: Download Docker's signing key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    owner: root
+    group: root
+    mode: "0644"
+    timeout: "{{ runner_toolchain_download_timeout }}"
+  register: runner_toolchain_docker_key_download
+  until: runner_toolchain_docker_key_download is succeeded
+  retries: "{{ runner_toolchain_download_retries }}"
+  delay: 10
+  tags: [docker]
+
+- name: Add Docker's apt repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/docker.list
+    content: |
+      deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable
+    owner: root
+    group: root
+    mode: "0644"
+  tags: [docker]
+
+- name: Install Docker Engine and the rootless extras
+  ansible.builtin.apt:
+    lock_timeout: 600   # wait up to 10 minutes if Ubuntu's automatic updates are using apt
+    name:
+      - "docker-ce={{ runner_toolchain_docker_version_pin }}"
+      - "docker-ce-cli={{ runner_toolchain_docker_version_pin }}"
+      - "docker-ce-rootless-extras={{ runner_toolchain_docker_version_pin }}"
+      - docker-buildx-plugin
+    state: present
+    update_cache: true
+  tags: [docker]
+
+# Rootless means no system-wide Docker running as root.
+- name: Stop and disable the system-wide (root) Docker
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: [docker.service, docker.socket]
+  tags: [docker]
+
+- name: Remove the root Docker socket
+  ansible.builtin.file:
+    path: /var/run/docker.sock
+    state: absent
+  tags: [docker]
+
+# "Linger" lets ghrunner's own background services (rootless Docker) run
+# even when nobody is logged in as ghrunner.
+- name: Let ghrunner's background services run without a login
+  ansible.builtin.command: "loginctl enable-linger {{ runner_toolchain_runner_user }}"
+  args:
+    creates: "/var/lib/systemd/linger/{{ runner_toolchain_runner_user }}"
+  tags: [docker]
+
+- name: Wait for ghrunner's runtime folder
+  ansible.builtin.wait_for:
+    path: "/run/user/{{ runner_toolchain_runner_uid }}"
+    timeout: 30
+  tags: [docker]
+
+- name: Set up rootless Docker for ghrunner
+  ansible.builtin.command: >-
+    runuser -u {{ runner_toolchain_runner_user }} --
+    env XDG_RUNTIME_DIR=/run/user/{{ runner_toolchain_runner_uid }}
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ runner_toolchain_runner_uid }}/bus
+    dockerd-rootless-setuptool.sh install
+  args:
+    creates: "/home/{{ runner_toolchain_runner_user }}/.config/systemd/user/docker.service"
+  tags: [docker]

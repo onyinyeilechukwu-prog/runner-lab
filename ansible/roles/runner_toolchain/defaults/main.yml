@@ -1,6 +1,9 @@
 ---
-# Pinned apt packages, taken from docs/TOOLS.md.
-# Format: name=epoch:upstream-*  (the * accepts any Ubuntu security revision)
+# Settings for the runner_toolchain role. Every version and SHA-256
+# fingerprint comes from docs/TOOLS.md. Change versions here only.
+
+# apt packages, pinned as name=epoch:upstream-*
+# (the * accepts any Ubuntu security revision of the same upstream version)
 runner_toolchain_apt_packages:
   - git=1:2.43.0-*
   - curl=8.5.0-*
@@ -24,19 +27,10 @@ runner_toolchain_apt_packages:
   - uidmap=1:4.13+dfsg1-*
   - dbus-user-session=1.14.10-*
 
-# Not pinned on purpose: the list of trusted certificate authorities.
-# Ubuntu ships new upstream versions to remove unsafe authorities, so we
-# always take the current one.
-runner_toolchain_apt_always_latest:
-  - ca-certificates
-
-# Tools downloaded from their official sites, taken from docs/TOOLS.md.
-# Each file is checked against the SHA-256 fingerprint below before it is used.
+# Tools downloaded from their official sites, each checked against its SHA-256
 runner_toolchain_download_dir: /var/cache/runner-toolchain
-# Networks can be slow or drop a connection, so each download waits up to
-# 60 seconds for the server and is retried up to 5 times, 10 seconds apart.
-runner_toolchain_download_timeout: 60
-runner_toolchain_download_retries: 5
+runner_toolchain_download_timeout: 60     # seconds to wait for the server
+runner_toolchain_download_retries: 5      # extra tries if the network drops
 
 runner_toolchain_node_version: "22.24.0"
 runner_toolchain_node_sha256: d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
@@ -46,3 +40,28 @@ runner_toolchain_vault_sha256: 5700edf139113609962fe371af7d2a53de8ecb720d545dc39
 
 runner_toolchain_gh_version: "2.106.1"
 runner_toolchain_gh_sha256: 1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
+
+# The user that runs the jobs: no sudo, not in the docker group
+runner_toolchain_runner_user: ghrunner
+runner_toolchain_runner_dir: /home/ghrunner/actions-runner
+runner_toolchain_runner_name: "{{ inventory_hostname }}"
+runner_toolchain_runner_labels: toolchain-v1
+
+# Rootless Docker, from Docker's own apt repository
+runner_toolchain_docker_version_pin: "5:29.10.2-*"
+
+# GitHub Actions runner. It updates itself after registration, so this is
+# only the version installed first. Use the latest release when building.
+runner_toolchain_runner_version: "2.338.2"
+runner_toolchain_runner_sha256: baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+runner_toolchain_runner_file: "actions-runner-linux-x64-{{ runner_toolchain_runner_version }}.tar.gz"
+
+# Only used the first time, to register the runner. Read from your terminal:
+#   export RUNNER_REPO_URL=https://github.com/<owner>/<repo>
+#   read -rsp "Runner token: " RUNNER_TOKEN; export RUNNER_TOKEN; echo
+runner_toolchain_runner_repo_url: >-
+  {{ lookup('ansible.builtin.env', 'RUNNER_REPO_URL', default=Undefined)
+     | mandatory('RUNNER_REPO_URL is not set. Run: export RUNNER_REPO_URL=https://github.com/<owner>/<repo>') }}
+runner_toolchain_runner_token: >-
+  {{ lookup('ansible.builtin.env', 'RUNNER_TOKEN', default=Undefined)
+     | mandatory('RUNNER_TOKEN is not set. Get one from the repo: Settings > Actions > Runners > New self-hosted runner') }}

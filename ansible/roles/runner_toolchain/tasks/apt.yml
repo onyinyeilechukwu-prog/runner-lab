@@ -1,14 +1,35 @@
 ---
+# Pinned apt packages, and the always-latest trusted certificate list.
+
+# ---------- apt packages ----------
+# On a fresh machine, Ubuntu's automatic security updates (unattended-upgrades)
+# often run right after boot and lock apt. Wait for them to finish first.
+# "/usr/bin/unattended-upgrade" matches only the running update, not the small
+# helper service that always stays running.
+- name: Wait for Ubuntu's automatic updates to finish
+  ansible.builtin.command: pgrep -f /usr/bin/unattended-upgrade
+  register: runner_toolchain_unattended_upgrades
+  until: runner_toolchain_unattended_upgrades.rc != 0
+  retries: 90     # 90 x 10 seconds = up to 15 minutes
+  delay: 10
+  changed_when: false
+  failed_when: false
+  tags: [apt]
+
 - name: Install the pinned apt packages
   ansible.builtin.apt:
+    lock_timeout: 600   # wait up to 10 minutes if Ubuntu's automatic updates are using apt
     name: "{{ runner_toolchain_apt_packages }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
+  tags: [apt]
 
-# ca-certificates is not pinned on purpose (see docs/TOOLS.md), so the linter's
-# "do not use latest" rule is switched off for this one task only.
+# ca-certificates is the list of trusted certificate authorities. It is not
+# pinned on purpose: Ubuntu ships new versions to remove unsafe authorities.
 - name: Keep the trusted certificate list up to date  # noqa: package-latest
   ansible.builtin.apt:
-    name: "{{ runner_toolchain_apt_always_latest }}"
+    lock_timeout: 600   # wait up to 10 minutes if Ubuntu's automatic updates are using apt
+    name: ca-certificates
     state: latest
+  tags: [apt]
