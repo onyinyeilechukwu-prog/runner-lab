@@ -1,4 +1,13 @@
 ---
+# Builds a standard self-hosted GitHub Actions runner on Ubuntu 24.04.
+#
+# Run from the ansible folder (in WSL):
+#   export RUNNER_HOST=<runner IP>  RUNNER_USER=<admin user>
+#   export RUNNER_REPO_URL=https://github.com/<owner>/<repo>
+#   read -rsp "Runner token: " RUNNER_TOKEN; export RUNNER_TOKEN; echo
+#   ansible-playbook site.yml --ask-become-pass
+# RUNNER_TOKEN and RUNNER_REPO_URL are only needed the first time, to register the runner.
+
 - name: Build a standard GitHub Actions runner
   hosts: runners
   become: true

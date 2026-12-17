@@ -1,0 +1,111 @@
+---
+# The GitHub Actions runner: download, register, and run as a background service.
+
+# ---------- the GitHub Actions runner ----------
+- name: Download the runner and check its SHA-256
+  ansible.builtin.get_url:
+    url: "https://github.com/actions/runner/releases/download/v{{ runner_toolchain_runner_version }}/{{ runner_toolchain_runner_file }}"
+    dest: "{{ runner_toolchain_download_dir }}/{{ runner_toolchain_runner_file }}"
+    checksum: "sha256:{{ runner_toolchain_runner_sha256 }}"
+    mode: "0644"
+    timeout: "{{ runner_toolchain_download_timeout }}"
+  register: runner_toolchain_runner_download
+  until: runner_toolchain_runner_download is succeeded
+  retries: "{{ runner_toolchain_download_retries }}"
+  delay: 10
+  tags: [runner]
+
+- name: Create the runner folder
+  ansible.builtin.file:
+    path: "{{ runner_toolchain_runner_dir }}"
+    state: directory
+    owner: "{{ runner_toolchain_runner_user }}"
+    group: "{{ runner_toolchain_runner_user }}"
+    mode: "0755"
+  tags: [runner]
+
+- name: Unpack the runner
+  ansible.builtin.unarchive:
+    src: "{{ runner_toolchain_download_dir }}/{{ runner_toolchain_runner_file }}"
+    dest: "{{ runner_toolchain_runner_dir }}"
+    remote_src: true
+    owner: "{{ runner_toolchain_runner_user }}"
+    group: "{{ runner_toolchain_runner_user }}"
+    creates: "{{ runner_toolchain_runner_dir }}/config.sh"
+  tags: [runner]
+
+- name: Check whether the runner is already registered
+  ansible.builtin.stat:
+    path: "{{ runner_toolchain_runner_dir }}/.runner"
+  register: runner_toolchain_runner_registration
+  tags: [runner]
+
+# The token is read from the RUNNER_TOKEN environment variable at run time.
+# no_log keeps the token out of Ansible's output. The next task shows the
+# error message (without the token) if registration fails.
+- name: Register the runner with GitHub
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ runner_toolchain_runner_user }}"
+      - --
+      - "{{ runner_toolchain_runner_dir }}/config.sh"
+      - --unattended
+      - --url
+      - "{{ runner_toolchain_runner_repo_url }}"
+      - --token
+      - "{{ runner_toolchain_runner_token }}"
+      - --name
+      - "{{ runner_toolchain_runner_name }}"
+      - --labels
+      - "{{ runner_toolchain_runner_labels }}"
+      - --replace
+    chdir: "{{ runner_toolchain_runner_dir }}"
+  no_log: true
+  register: runner_toolchain_register_result
+  failed_when: false
+  changed_when: runner_toolchain_register_result.rc == 0
+  when: not runner_toolchain_runner_registration.stat.exists
+  tags: [runner]
+
+- name: Show why registration failed (the token is not shown)
+  ansible.builtin.fail:
+    msg: "{{ (runner_toolchain_register_result.stdout_lines | default([]))[-15:] + (runner_toolchain_register_result.stderr_lines | default([])) }}"
+  when:
+    - not runner_toolchain_runner_registration.stat.exists
+    - runner_toolchain_register_result.rc != 0
+  tags: [runner]
+
+
+- name: Tell the runner's jobs where ghrunner's Docker is
+  ansible.builtin.lineinfile:
+    path: "{{ runner_toolchain_runner_dir }}/.env"
+    regexp: "^DOCKER_HOST="
+    line: "DOCKER_HOST=unix:///run/user/{{ runner_toolchain_runner_uid }}/docker.sock"
+    create: true
+    owner: "{{ runner_toolchain_runner_user }}"
+    group: "{{ runner_toolchain_runner_user }}"
+    mode: "0644"
+  register: runner_toolchain_runner_env
+  tags: [runner]
+
+- name: Install the runner as a background service
+  ansible.builtin.command: "./svc.sh install {{ runner_toolchain_runner_user }}"
+  args:
+    chdir: "{{ runner_toolchain_runner_dir }}"
+    creates: "{{ runner_toolchain_runner_dir }}/.service"
+  tags: [runner]
+
+- name: Read the runner service's name
+  ansible.builtin.slurp:
+    src: "{{ runner_toolchain_runner_dir }}/.service"
+  register: runner_toolchain_runner_service_file
+  tags: [runner]
+
+- name: Start the runner service now and at every boot
+  ansible.builtin.systemd_service:
+    name: "{{ runner_toolchain_runner_service_file.content | b64decode | trim }}"
+    state: "{{ 'restarted' if runner_toolchain_runner_env.changed else 'started' }}"
+    enabled: true
+  tags: [runner]

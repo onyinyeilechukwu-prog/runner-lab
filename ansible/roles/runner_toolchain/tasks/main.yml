@@ -1,6 +1,30 @@
 ---
+# Tasks for the runner_toolchain role, in the order they run.
+# Each part is in its own file in this folder.
+# Run one part with --tags apt (or node, vault, gh, user, docker, runner).
+
+# ---------- check the machine ----------
+- name: Check the runner is Ubuntu 24.04 on x86_64
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_version'] == '24.04'
+      - ansible_facts['architecture'] == 'x86_64'
+    fail_msg: >-
+      This playbook is for Ubuntu 24.04 on x86_64 only. This machine is
+      {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+      on {{ ansible_facts['architecture'] }}.
+    quiet: true
+  tags: [always]
+
 - name: Install apt packages
   ansible.builtin.import_tasks: apt.yml
 
 - name: Install Node.js, Vault and gh
   ansible.builtin.import_tasks: binaries.yml
+
+- name: Create ghrunner and set up rootless Docker
+  ansible.builtin.import_tasks: docker.yml
+
+- name: Install and register the runner
+  ansible.builtin.import_tasks: runner.yml

@@ -1,4 +1,4 @@
-# Runner toolchain standard — v1.1.0
+# Runner toolchain standard — v1.2.0
 
 Every self-hosted GitHub Actions runner must have these tools at these versions. This makes a job pass or fail the same way on any runner.
 
@@ -32,15 +32,15 @@ Every self-hosted GitHub Actions runner must have these tools at these versions.
 
 | Tool | Pinned version | Source | Role pin | Check command → expected output | Why |
 |---|---|---|---|---|---|
-| Docker Engine, rootless | 29.10.2 | Docker apt repo (`docker-ce`, `docker-ce-cli`, `docker-ce-rootless-extras`, `docker-buildx-plugin`) | `docker-ce=5:29.10.2-1~ubuntu.24.04~noble` (same for `docker-ce-cli` and `docker-ce-rootless-extras`) | `docker version --format '{{.Server.Version}}'` → `29.10.2` | Many of our CI jobs build images, so the runners need Docker. The normal setup adds the user to the `docker` group, but that group can tell Docker to do anything as root, which would break the no-sudo rule. In rootless mode, Docker runs with only `ghrunner`'s normal permissions, so jobs can build and run images but cannot change the rest of the machine. |
+| Docker Engine, rootless | 29.10.2 | Docker apt repo (`docker-ce`, `docker-ce-cli`, `docker-ce-rootless-extras`, `docker-buildx-plugin`) | `docker-ce=5:29.10.2-*` (same for `docker-ce-cli` and `docker-ce-rootless-extras`) | `docker version --format '{{.Server.Version}}'` → `29.10.2` | Many of our CI jobs build images, so the runners need Docker. The normal setup adds the user to the `docker` group, but that group can tell Docker to do anything as root, which would break the no-sudo rule. In rootless mode, Docker runs with only `ghrunner`'s normal permissions, so jobs can build and run images but cannot change the rest of the machine. |
 | uidmap | 4.13 | apt | `uidmap=1:4.13+dfsg1-*` | `newuidmap` exists | Rootless Docker needs it. It lets a container's "root" user act as `ghrunner` on the real machine. |
 | dbus-user-session | 1.14.10 | apt | `dbus-user-session=1.14.10-*` | package installed | Rootless Docker runs as a background service owned by `ghrunner`, and that needs a user session. |
 | GitHub Actions runner | 2.338.2 or newer | GitHub release + SHA-256 | 2.338.2 at install, then auto-update | `Runner.Listener --version` → `2.338.2` or higher | The runner agent itself. Auto-update stays on, and the self-check accepts 2.338.2 or newer. If auto-update were turned off, GitHub would stop sending jobs to the runner 30 days after each new runner release, unless someone updated it by hand every time. With auto-update on, GitHub keeps it current, and 2.338.2 is the oldest version we have tested. |
-| ca-certificates | 20240203 | apt | `ca-certificates=20240203*` | package installed | Every HTTPS call (curl, git, npm, pip) needs it |
+| ca-certificates | not pinned (latest from Ubuntu) | apt | `ca-certificates`, always the latest | package installed | Every HTTPS call (curl, git, npm, pip) needs it. It is the list of certificate authorities the runner trusts. Ubuntu ships new upstream versions of it on purpose, to add new authorities and remove unsafe ones, so keeping an old copy would be a security risk. It is the only apt package that is not pinned. |
 | libicu74 | 74.2 | apt | `libicu74=74.2-*` | package installed | The runner will not start without it |
 | xz-utils | 5.4.5 | apt | `xz-utils=5.6.1+really5.4.5-*` | `xz --version` → `5.4.5` | Unpacks Node's `.tar.xz` download. Ubuntu names the package 5.6.1 but ships 5.4.5 code, so the self-check expects `5.4.5`. |
 | zstd | 1.5.5 | apt | `zstd=1.5.5+dfsg2-*` | `zstd --version` → `1.5.5` | `actions/cache` uses it. A cache made with zstd cannot be restored on a runner without it. |
-| build-essential (gcc 13.2) | 12.10ubuntu1 | apt | `build-essential=12.10ubuntu1*` | `gcc --version` → `13.2` | Some npm and pip packages compile native code |
+| build-essential (gcc 13.3) | 12.10ubuntu1 | apt | `build-essential=12.10ubuntu1*` | `gcc --version` → `13.3` | Some npm and pip packages compile native code. build-essential pulls in gcc, and Ubuntu updated gcc from 13.2 to 13.3 (`13.3.0-6ubuntu2~24.04.2`), so the self-check expects `13.3`. |
 | git-lfs | 3.4.1 | apt | `git-lfs=3.4.1-*` | `git lfs version` → `3.4.1` | Needed for `actions/checkout` with `lfs: true` |
 | openssh-client | 9.6p1 | apt | `openssh-client=1:9.6p1-*` | `ssh -V` → `9.6p1` | Git over SSH |
 | gnupg | 2.4.4 | apt | `gnupg=2.4.4-*` | `gpg --version` → `2.4.4` | Checks signatures |
@@ -70,4 +70,7 @@ I tested this list manually before writing the automation.
 - `jq --version` prints `jq-1.7`, not `1.7.1`, so the self-check must compare the printed text, not the package version.
 - Ubuntu Server already includes some tools (git, jq, curl). I kept them on the list, because other Ubuntu images may not include them.
 - I confirmed every apt version in this file on the VM with `dpkg-query -W` and `apt-cache policy`, and the pip version by creating a venv and running `pip --version`.
+- On the rebuilt VM, gcc was `13.3.0`, not 13.2, because Ubuntu updated it. I corrected the gcc line.
+- Between two checks, Ubuntu's automatic security updates moved ca-certificates from `20240203` to `20261130ubuntu0.24.04.1`. The first role run then refused to downgrade it. That is why ca-certificates is not pinned.
 
+Docker was added after the mentor review, so it was not part of this manual test. The Ansible role installs it, and the Week 3 self-check verifies it.
