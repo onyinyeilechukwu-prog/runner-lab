@@ -1,15 +1,24 @@
 ---
-# Builds a standard self-hosted GitHub Actions runner on Ubuntu 24.04.
+# Builds standard self-hosted GitHub Actions runners on Ubuntu 24.04.
+# Run it with ../setup.sh from the Ansible control node.
 #
-# Run from the ansible folder (in WSL):
-#   export RUNNER_HOST=<runner IP>  RUNNER_USER=<admin user>
-#   export RUNNER_REPO_URL=https://github.com/<owner>/<repo>
-#   read -rsp "Runner token: " RUNNER_TOKEN; export RUNNER_TOKEN; echo
-#   ansible-playbook site.yml --ask-become-pass
-# RUNNER_TOKEN and RUNNER_REPO_URL are only needed the first time, to register the runner.
+# One runner:   ./setup.sh                      (asks for the runner's IP and admin user)
+# Many runners: ./setup.sh -i <inventory file>  (every runner listed under [runners])
+#
+# Rolling rollout: runners are changed in batches, not all at once.
+#   Batch 1: 1 runner (a test before touching the rest)
+#   Batch 2: 10 runners
+#   Then:    25% of all runners per batch
+# If any runner in a batch fails, Ansible stops before the next batch,
+# so the runners not yet reached keep working.
 
 - name: Build a standard GitHub Actions runner
   hosts: runners
   become: true
+  serial:
+    - 1
+    - 10
+    - "25%"
+  max_fail_percentage: 0
   roles:
     - runner_toolchain
