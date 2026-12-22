@@ -1,0 +1,42 @@
+{
+  "_about": "The ONE place where tool versions are written. The Ansible role installs from it, and the self-check checks against it. Change a version here only. docs/TOOLS.md explains why each tool is needed.",
+  "apt": {
+    "_about": "Ubuntu packages. pin = what Ansible installs (name=pin); the * accepts Ubuntu's security fixes. expect = the version the tool prints, which the self-check compares.",
+    "git":               { "pin": "1:2.43.0-*",           "expect": "2.43.0" },
+    "curl":              { "pin": "8.5.0-*",              "expect": "8.5.0" },
+    "jq":                { "pin": "1.7.1-*",              "expect": "jq-1.7" },
+    "tar":               { "pin": "1.35+dfsg-*",          "expect": "1.35" },
+    "gzip":              { "pin": "1.12-*",               "expect": "1.12" },
+    "zip":               { "pin": "3.0-*",                "expect": "3.0" },
+    "unzip":             { "pin": "6.0-*",                "expect": "6.00" },
+    "make":              { "pin": "4.3-*",                "expect": "4.3" },
+    "python3.12":        { "pin": "3.12.3-*",             "expect": "3.12.3" },
+    "python3.12-venv":   { "pin": "3.12.3-*" },
+    "python3-pip-whl":   { "pin": "24.0+dfsg-*",          "expect": "24.0" },
+    "libicu74":          { "pin": "74.2-*" },
+    "xz-utils":          { "pin": "5.6.1+really5.4.5-*",  "expect": "5.4.5" },
+    "zstd":              { "pin": "1.5.5+dfsg2-*",        "expect": "1.5.5" },
+    "build-essential":   { "pin": "12.10ubuntu1*",        "expect": "13.3" },
+    "git-lfs":           { "pin": "3.4.1-*",              "expect": "3.4.1" },
+    "openssh-client":    { "pin": "1:9.6p1-*",            "expect": "9.6p1" },
+    "gnupg":             { "pin": "2.4.4-*",              "expect": "2.4.4" },
+    "shellcheck":        { "pin": "0.9.0-*",              "expect": "0.9.0" },
+    "uidmap":            { "pin": "1:4.13+dfsg1-*" },
+    "dbus-user-session": { "pin": "1.14.10-*" }
+  },
+  "docker": {
+    "_about": "Docker's own apt packages, installed for rootless Docker.",
+    "docker-ce":                 { "pin": "5:29.10.2-*", "expect": "29.10.2" },
+    "docker-ce-cli":             { "pin": "5:29.10.2-*" },
+    "docker-ce-rootless-extras": { "pin": "5:29.10.2-*" },
+    "docker-buildx-plugin":      { "pin": "0.39.1-*",    "expect": "0.39.1" },
+    "containerd.io":             { "pin": "2.4.3-*",     "expect": "2.4.3" }
+  },
+  "downloads": {
+    "_about": "Downloaded from the official sites. Each file is checked against its SHA-256 before it is used.",
+    "node":   { "version": "22.24.0", "sha256": "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2", "npm": "10.9.9" },
+    "vault":  { "version": "2.2.2",   "sha256": "5700edf139113609962fe371af7d2a53de8ecb720d545dc39b43de204515d3c4" },
+    "gh":     { "version": "2.106.1", "sha256": "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d" },
+    "runner": { "version": "2.338.2", "sha256": "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40" }
+  }
+}

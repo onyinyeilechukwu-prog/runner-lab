@@ -1,160 +1,50 @@
 # Runner self-check
-# Checks that this self-hosted runner has every tool in docs/TOOLS.md at the
-# right version. It checks ALL tools, then fails at the end with a list that
-# names each missing or wrong tool.
+# Checks that a self-hosted runner has every tool in versions.json at the right
+# version, and fails with a list that names each missing or wrong tool.
+# The checks are in scripts/runner-self-check.sh; the versions are in versions.json.
 #
-# To use it in another repo: copy this one file into .github/workflows/.
-# To change a version: edit the EXPECTED_ lines below (and docs/TOOLS.md).
+# Use it from another repo (one copy to maintain), as a job in that repo's workflow:
+#   jobs:
+#     runner-self-check:
+#       uses: onyinyeilechukwu-prog/runner-lab/.github/workflows/runner-self-check.yml@main
+# Copying this one file into another repo also works: it fetches the script and
+# versions.json from TOOLCHAIN_REPO below.
 
 name: runner-self-check
 
 on:
+  workflow_call:              # lets other repos call this workflow
+    inputs:
+      toolchain-ref:
+        description: Branch, tag or commit of the toolchain repo to check against
+        type: string
+        default: ""
   workflow_dispatch:          # run by hand from the Actions tab
   push:
     paths:
       - .github/workflows/runner-self-check.yml
+      - scripts/runner-self-check.sh
+      - versions.json
   schedule:
     - cron: "17 6 * * *"      # every day at 06:17 UTC
 
+env:
+  # The repo that holds versions.json and the self-check script
+  TOOLCHAIN_REPO: onyinyeilechukwu-prog/runner-lab
+
 jobs:
   self-check:
-    runs-on: [self-hosted, linux]
-    env:
-      # What each tool must print. Taken from docs/TOOLS.md.
-      EXPECTED_GIT: "2.43.0"
-      EXPECTED_CURL: "8.5.0"
-      EXPECTED_JQ: "jq-1.7"            # the package is 1.7.1, but Ubuntu's build prints jq-1.7
-      EXPECTED_TAR: "1.35"
-      EXPECTED_GZIP: "1.12"
-      EXPECTED_ZIP: "3.0"
-      EXPECTED_UNZIP: "6.00"           # unzip prints its version as 6.00
-      EXPECTED_MAKE: "4.3"
-      EXPECTED_NODE: "v22.24.0"
-      EXPECTED_NPM: "10.9.9"
-      EXPECTED_PYTHON: "3.12.3"
-      EXPECTED_PIP: "24.0"
-      EXPECTED_VAULT: "v2.2.2"
-      EXPECTED_GH: "2.106.1"
-      EXPECTED_DOCKER: "29.10.2"
-      EXPECTED_XZ: "5.4.5"
-      EXPECTED_ZSTD: "1.5.5"
-      EXPECTED_GCC: "13.3"
-      EXPECTED_GIT_LFS: "3.4.1"
-      EXPECTED_SSH: "9.6p1"
-      EXPECTED_GPG: "2.4.4"
-      EXPECTED_SHELLCHECK: "0.9.0"
-      MINIMUM_RUNNER: "2.338.2"        # the runner updates itself, so this is a minimum
+    runs-on: [self-hosted, linux, toolchain-v1]
     steps:
+      # In the toolchain repo itself, check against this commit's versions.json.
+      # From any other repo, use the ref given by the caller, or main.
+      - name: Get the self-check script and versions.json
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.TOOLCHAIN_REPO }}
+          ref: ${{ inputs.toolchain-ref || (github.repository == env.TOOLCHAIN_REPO && github.sha) || 'main' }}
+          path: runner-toolchain
+          persist-credentials: false
+
       - name: Check every tool and its version
-        shell: bash
-        run: |
-          problems=()
-
-          # check NAME EXPECTED COMMAND...
-          # Runs COMMAND, and checks that its output contains EXPECTED as a whole version.
-          check() {
-            local name="$1" expected="$2"; shift 2
-            if ! command -v "$1" >/dev/null 2>&1; then
-              printf '%-16s MISSING   (expected %s)\n' "$name" "$expected"
-              problems+=("$name is MISSING (expected $expected)")
-              return
-            fi
-            local output
-            # "|| true": a tool that is installed but broken must not stop the whole check
-            output="$("$@" 2>&1 | head -n 5)" || true
-            local pattern="(^|[^0-9.])${expected//./\\.}([^0-9]|\$)"
-            if grep -Eq "$pattern" <<<"$output"; then
-              printf '%-16s OK        %s\n' "$name" "$expected"
-            else
-              local got; got="$(grep -m 1 . <<<"$output" || true)"   # first line that is not empty
-              printf '%-16s WRONG     expected %s, got: %s\n' "$name" "$expected" "$got"
-              problems+=("$name has the WRONG VERSION: expected $expected, got: $got")
-            fi
-          }
-
-          # present PACKAGE: checks that an apt package is installed (no version to compare)
-          present() {
-            if dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; then
-              printf '%-16s OK        installed\n' "$1"
-            else
-              printf '%-16s MISSING   (apt package not installed)\n' "$1"
-              problems+=("$1 is MISSING (apt package not installed)")
-            fi
-          }
-
-          echo "Tool             Result    Details"
-          echo "---------------- --------- ----------------------------------------"
-
-          # Tools used by the example workflows
-          check git        "$EXPECTED_GIT"        git --version
-          check curl       "$EXPECTED_CURL"       curl --version
-          check jq         "$EXPECTED_JQ"         jq --version
-          check tar        "$EXPECTED_TAR"        tar --version
-          check gzip       "$EXPECTED_GZIP"       gzip --version
-          check zip        "$EXPECTED_ZIP"        zip -v
-          check unzip      "$EXPECTED_UNZIP"      unzip -v
-          check make       "$EXPECTED_MAKE"       make --version
-          check node       "$EXPECTED_NODE"       node --version
-          check npm        "$EXPECTED_NPM"        npm --version
-          check python3.12 "$EXPECTED_PYTHON"     python3.12 --version
-          check vault      "$EXPECTED_VAULT"      vault version
-          check gh         "$EXPECTED_GH"         gh --version
-
-          # python3.12-venv and pip: create a real venv, then ask its pip for its version
-          venv_dir="$(mktemp -d)"
-          if command -v python3.12 >/dev/null 2>&1 && python3.12 -m venv "$venv_dir/v" >/dev/null 2>&1; then
-            printf '%-16s OK        python3.12 -m venv works\n' "python3.12-venv"
-            check pip "$EXPECTED_PIP" "$venv_dir/v/bin/pip" --version
-          else
-            printf '%-16s MISSING   (python3.12 -m venv failed)\n' "python3.12-venv"
-            problems+=("python3.12-venv is MISSING (python3.12 -m venv failed)")
-          fi
-          rm -rf "$venv_dir"
-
-          # Tools added because the jobs need them indirectly
-          check docker     "$EXPECTED_DOCKER"     docker version --format '{{.Server.Version}}'
-          check xz         "$EXPECTED_XZ"         xz --version
-          check zstd       "$EXPECTED_ZSTD"       zstd --version
-          check gcc        "$EXPECTED_GCC"        gcc --version
-          check git-lfs    "$EXPECTED_GIT_LFS"    git lfs version
-          check ssh        "$EXPECTED_SSH"        ssh -V
-          check gpg        "$EXPECTED_GPG"        gpg --version
-          check shellcheck "$EXPECTED_SHELLCHECK" shellcheck --version
-          present ca-certificates
-          present libicu74
-          present uidmap
-          present dbus-user-session
-
-          # The runner itself: it updates itself, so accept MINIMUM_RUNNER or newer.
-          # The step's parent process is the runner's Runner.Worker, in the runner's bin folder.
-          runner_bin="$(dirname "$(readlink -f "/proc/$PPID/exe" 2>/dev/null)")"
-          if [ -x "$runner_bin/Runner.Listener" ]; then
-            runner_version="$("$runner_bin/Runner.Listener" --version 2>/dev/null)"
-            lowest="$(printf '%s\n%s\n' "$MINIMUM_RUNNER" "$runner_version" | sort -V | head -n 1)"
-            if [ -n "$runner_version" ] && [ "$lowest" = "$MINIMUM_RUNNER" ]; then
-              printf '%-16s OK        %s (minimum %s)\n' "runner" "$runner_version" "$MINIMUM_RUNNER"
-            else
-              printf '%-16s WRONG     expected %s or newer, got: %s\n' "runner" "$MINIMUM_RUNNER" "$runner_version"
-              problems+=("runner is TOO OLD: expected $MINIMUM_RUNNER or newer, got: $runner_version")
-            fi
-          else
-            printf '%-16s MISSING   (could not find Runner.Listener)\n' "runner"
-            problems+=("runner: could not find Runner.Listener to read its version")
-          fi
-
-          # Result
-          echo
-          if [ "${#problems[@]}" -eq 0 ]; then
-            echo "All tools are present at the right version."
-            echo "### ✅ Runner self-check passed on $RUNNER_NAME" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          echo "Runner self-check FAILED on $RUNNER_NAME: ${#problems[@]} problem(s):"
-          echo "### ❌ Runner self-check failed on $RUNNER_NAME" >> "$GITHUB_STEP_SUMMARY"
-          for p in "${problems[@]}"; do
-            echo "  - $p"
-            echo "::error title=Runner self-check::$p"
-            echo "- $p" >> "$GITHUB_STEP_SUMMARY"
-          done
-          exit 1
+        run: bash runner-toolchain/scripts/runner-self-check.sh runner-toolchain/versions.json
