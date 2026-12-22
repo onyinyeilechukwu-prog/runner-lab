@@ -63,7 +63,8 @@
       - "docker-ce={{ runner_toolchain_docker_version_pin }}"
       - "docker-ce-cli={{ runner_toolchain_docker_version_pin }}"
       - "docker-ce-rootless-extras={{ runner_toolchain_docker_version_pin }}"
-      - docker-buildx-plugin
+      - "docker-buildx-plugin={{ runner_toolchain_docker_buildx_pin }}"
+      - "containerd.io={{ runner_toolchain_containerd_pin }}"
     state: present
     update_cache: true
   tags: [docker]

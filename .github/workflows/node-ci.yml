@@ -2,9 +2,9 @@ name: node-ci
 on: [push, workflow_dispatch]
 jobs:
   test:
-    runs-on: [self-hosted, linux]
+    runs-on: [self-hosted, linux, toolchain-v1]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: node --version && npm --version   # expects Node 22 LTS
       - run: npm ci
       - run: npm test

@@ -1,45 +1,30 @@
 ---
-# Settings for the runner_toolchain role. Every version and SHA-256
-# fingerprint comes from docs/TOOLS.md. Change versions here only.
+# Settings for the runner_toolchain role.
+# Tool versions and SHA-256 fingerprints are NOT written here: they are read
+# from versions.json at the top of the repo (the one place they are written).
 
-# apt packages, pinned as name=epoch:upstream-*
-# (the * accepts any Ubuntu security revision of the same upstream version)
-runner_toolchain_apt_packages:
-  - git=1:2.43.0-*
-  - curl=8.5.0-*
-  - jq=1.7.1-*
-  - tar=1.35+dfsg-*
-  - gzip=1.12-*
-  - zip=3.0-*
-  - unzip=6.0-*
-  - make=4.3-*
-  - python3.12=3.12.3-*
-  - python3.12-venv=3.12.3-*
-  - python3-pip-whl=24.0+dfsg-*
-  - libicu74=74.2-*
-  - xz-utils=5.6.1+really5.4.5-*
-  - zstd=1.5.5+dfsg2-*
-  - build-essential=12.10ubuntu1*
-  - git-lfs=3.4.1-*
-  - openssh-client=1:9.6p1-*
-  - gnupg=2.4.4-*
-  - shellcheck=0.9.0-*
-  - uidmap=1:4.13+dfsg1-*
-  - dbus-user-session=1.14.10-*
+# Where versions.json is. The role reads it into runner_toolchain_versions.
+runner_toolchain_versions_file: "{{ playbook_dir }}/../versions.json"
+
+# apt packages as name=pin, built from versions.json
+# (the * in each pin accepts any Ubuntu security revision of the same upstream version)
+runner_toolchain_apt_packages: >-
+  {{ runner_toolchain_versions.apt | dict2items | rejectattr('key', 'eq', '_about')
+     | map(attribute='key')
+     | zip(runner_toolchain_versions.apt | dict2items | rejectattr('key', 'eq', '_about') | map(attribute='value.pin'))
+     | map('join', '=') | list }}
 
 # Tools downloaded from their official sites, each checked against its SHA-256
 runner_toolchain_download_dir: /var/cache/runner-toolchain
 runner_toolchain_download_timeout: 60     # seconds to wait for the server
 runner_toolchain_download_retries: 5      # extra tries if the network drops
 
-runner_toolchain_node_version: "22.24.0"
-runner_toolchain_node_sha256: d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
-
-runner_toolchain_vault_version: "2.2.2"
-runner_toolchain_vault_sha256: 5700edf139113609962fe371af7d2a53de8ecb720d545dc39b43de204515d3c4
-
-runner_toolchain_gh_version: "2.106.1"
-runner_toolchain_gh_sha256: 1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
+runner_toolchain_node_version: "{{ runner_toolchain_versions.downloads.node.version }}"
+runner_toolchain_node_sha256: "{{ runner_toolchain_versions.downloads.node.sha256 }}"
+runner_toolchain_vault_version: "{{ runner_toolchain_versions.downloads.vault.version }}"
+runner_toolchain_vault_sha256: "{{ runner_toolchain_versions.downloads.vault.sha256 }}"
+runner_toolchain_gh_version: "{{ runner_toolchain_versions.downloads.gh.version }}"
+runner_toolchain_gh_sha256: "{{ runner_toolchain_versions.downloads.gh.sha256 }}"
 
 # The user that runs the jobs: no sudo, not in the docker group
 runner_toolchain_runner_user: ghrunner
@@ -47,13 +32,15 @@ runner_toolchain_runner_dir: /home/ghrunner/actions-runner
 runner_toolchain_runner_name: "{{ inventory_hostname }}"
 runner_toolchain_runner_labels: toolchain-v1
 
-# Rootless Docker, from Docker's own apt repository
-runner_toolchain_docker_version_pin: "5:29.10.2-*"
+# Rootless Docker, from Docker's own apt repository (pins from versions.json)
+runner_toolchain_docker_version_pin: "{{ runner_toolchain_versions.docker['docker-ce'].pin }}"
+runner_toolchain_docker_buildx_pin: "{{ runner_toolchain_versions.docker['docker-buildx-plugin'].pin }}"
+runner_toolchain_containerd_pin: "{{ runner_toolchain_versions.docker['containerd.io'].pin }}"
 
 # GitHub Actions runner. It updates itself after registration, so this is
 # only the version installed first. Use the latest release when building.
-runner_toolchain_runner_version: "2.338.2"
-runner_toolchain_runner_sha256: baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+runner_toolchain_runner_version: "{{ runner_toolchain_versions.downloads.runner.version }}"
+runner_toolchain_runner_sha256: "{{ runner_toolchain_versions.downloads.runner.sha256 }}"
 runner_toolchain_runner_file: "actions-runner-linux-x64-{{ runner_toolchain_runner_version }}.tar.gz"
 
 # Only used the first time, to register the runner. Read from your terminal:

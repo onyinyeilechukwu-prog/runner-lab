@@ -2,11 +2,11 @@ name: release-helper
 on: [workflow_dispatch]
 jobs:
   release:
-    runs-on: [self-hosted, linux]
+    runs-on: [self-hosted, linux, toolchain-v1]
     env:
       VAULT_ADDR: http://127.0.0.1:8200      # lab dev server only
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Read a secret from Vault
         run: |
           vault version

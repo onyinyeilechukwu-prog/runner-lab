@@ -3,6 +3,14 @@
 # Each part is in its own file in this folder.
 # Run one part with --tags apt (or node, vault, gh, user, docker, runner).
 
+# ---------- read the versions ----------
+# Every version and SHA-256 comes from versions.json at the top of the repo.
+- name: Read the tool versions from versions.json
+  ansible.builtin.include_vars:
+    file: "{{ runner_toolchain_versions_file }}"
+    name: runner_toolchain_versions
+  tags: [always]
+
 # ---------- check the machine ----------
 - name: Check the runner is Ubuntu 24.04 on x86_64
   ansible.builtin.assert:

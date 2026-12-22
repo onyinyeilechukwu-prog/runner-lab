@@ -24,7 +24,25 @@ This runbook is for the engineer who applies this repo to the real self-hosted r
    Enter the runner's IP, the admin user, the repo URL and the token. Enter the sudo password at `BECOME password:`. A first build takes 10 to 30 minutes and must end with `failed=0`. If your terminal still has an old `RUNNER_TOKEN` from an earlier run, clear it first with `unset RUNNER_TOKEN`, so the script asks for the new one.
 4. **Check it on GitHub.** Settings > Actions > Runners shows the runner as Idle, with the labels `self-hosted`, `linux`, `X64` and `toolchain-v1`.
 5. **Run the self-check.** Actions > runner-self-check > Run workflow. It must be green, and its table must show every tool as OK.
-6. **Run the example workflows.** node-ci and python-ci (Run workflow), and release-helper, which needs a Vault server with the secret `secret/demo`. All must be green.
+6. **Run the example workflows.** node-ci and python-ci: Actions > the workflow > Run workflow. Both must be green.
+
+   release-helper also reads a secret from Vault, so Vault must be running first. In the lab, Vault runs in dev mode on the runner itself:
+   1. **Start Vault** on the runner, and leave this terminal open:
+      ```bash
+      vault server -dev -dev-root-token-id="lab-root-token" -dev-listen-address="127.0.0.1:8200"
+      ```
+      `-dev` runs a practice Vault that keeps everything in memory, so it forgets all secrets when it stops or the machine restarts. Never use it for real secrets. `-dev-listen-address` makes it listen only on the runner itself, at the `VAULT_ADDR` that release-helper uses. `-dev-root-token-id` sets its admin token to the made-up value `lab-root-token`.
+   2. **Seed the secret** in a second terminal on the runner:
+      ```bash
+      export VAULT_ADDR=http://127.0.0.1:8200
+      export VAULT_TOKEN=lab-root-token
+      vault kv put secret/demo api_url=https://api.example.test
+      ```
+      This stores the secret `secret/demo`, with the key `api_url`, that release-helper reads. `api.example.test` is a reserved test address that does not exist.
+   3. **Give GitHub the token** once per repo: Settings > Secrets and variables > Actions > New repository secret, name `LAB_VAULT_TOKEN`, value `lab-root-token`. This is only the lab dev token. It opens nothing but the practice Vault above. On real runners, `VAULT_ADDR` points at the company's Vault and the token comes from the security team.
+   4. **Run release-helper:** Actions > release-helper > Run workflow. It must be green, and its "Read a secret from Vault" step must print `https://api.example.test`.
+
+   After the machine restarts, repeat steps 1 and 2, because the dev Vault forgets its secrets.
 
 ## Lab rebuild from scratch (tested)
 
@@ -86,16 +104,21 @@ The setup changes runners in batches: 1 runner, then 10, then 25% at a time. If 
 ## Check a runner at any time
 
 - **Self-check:** `runner-self-check.yml` runs by itself every day at 06:17 UTC, and you can start it at any time with Actions > runner-self-check > Run workflow. A red run lists every missing or wrong tool by name. Each run checks the one runner that picks up the job, so with many runners, a daily run checks one of them. To check a specific runner, run `./setup.sh` against it: it reports anything it has to fix.
+- **From another repo:** other repos can run the same self-check without copying it, by adding this job to one of their workflows:
+  ```yaml
+  jobs:
+    runner-self-check:
+      uses: onyinyeilechukwu-prog/runner-lab/.github/workflows/runner-self-check.yml@main
+  ```
+  The checks are in `scripts/runner-self-check.sh` and the versions in `versions.json`, so there is one copy to maintain. If this repo moves to the company organization, change `TOOLCHAIN_REPO` at the top of `runner-self-check.yml`.
 - **Fix a runner that has drifted:** run `./setup.sh` again (press Enter for the repo URL and token, because the runner is already registered). It only changes what is wrong. To fix one tool only, add its tag, for example `./setup.sh --tags vault`.
 
 ## Change a tool version
 
-Make one pull request that changes all three together:
-1. `docs/TOOLS.md`: the version, and the SHA-256 for downloaded tools.
-2. `ansible/roles/runner_toolchain/defaults/main.yml`: the same version and SHA-256.
-3. `.github/workflows/runner-self-check.yml`: the matching `EXPECTED_` line.
-
-Then roll it out one runner at a time, and keep the old runners online until each new one passes the self-check.
+Every version and SHA-256 fingerprint is written once, in `versions.json` at the top of the repo. The role installs from it, and the self-check checks against it, so a change is one edit in one file:
+1. In `versions.json`, change the tool's `pin` and `expect` (apt or Docker packages), or its `version` and `sha256` (downloaded tools).
+2. Open a pull request. The self-check runs on push and checks a runner against the new values.
+3. Roll it out with `./setup.sh` (or `./setup.sh -i <inventory file>`), one batch at a time.
 
 ## Roll back
 
